@@ -1,0 +1,17 @@
+
+{
+  "Records": [
+    {
+      "eventSource": "aws:s3",
+      "eventName": "ObjectCreated:Put",
+      "s3": {
+        "bucket": {
+          "name": "csv-input-dev"
+        },
+        "object": {
+          "key": "incoming/customers.csv"
+        }
+      }
+    }
+  ]
+}

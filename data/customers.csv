@@ -1,0 +1,7 @@
+customer_id,name,email
+101,Rahul,rahul@test.com
+102,Amit,amit@test.com
+103,Neha,invalid-email
+104,Priya,priya@test.com
+103,Amit Sharma,amit.sharma@test.com
+105,,missingname@test.com
