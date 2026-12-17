@@ -1,3 +1,13 @@
+
+<p align="center">
+  <img src="assets/readme-banner.png" width="100%" alt="AWS Data Engineering CI/CD Automation">
+</p>
+
+<h1 align="center">AWS Data Engineering CI/CD Automation</h1>
+
+<p align="center">
+  Automating Data Pipelines with GitHub Actions and AWS
+</p>
 # AWS Data Engineering CI/CD Automation
 
 ### Automating Data Pipelines with GitHub Actions and AWS
