@@ -87,7 +87,9 @@ def validate_orders(df: pd.DataFrame):
 
     # Order date validation
     order_dates = pd.to_datetime(
-        df["order_date"], errors="coerce"
+    df["order_date"],
+    format="%Y-%m-%d",
+    errors="coerce"
     )
 
     add_error(
