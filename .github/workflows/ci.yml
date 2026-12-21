@@ -1,6 +1,10 @@
 
 name: ETL Pipeline CI
 
+permissions:
+  id-token: write
+  contents: read
+
 on:
   push:
     branches:
@@ -32,3 +36,14 @@ jobs:
       - name: Run Pytest
         run: |
           python -m pytest -v --cov=src --cov-report=term-missing
+
+      - name: Configure AWS credentials
+        if: github.event_name == 'push'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::077489419925:role/GitHubActions-ETL-CICD-Role
+          aws-region: ap-south-1
+
+      - name: Verify AWS identity
+        if: github.event_name == 'push'
+        run: aws sts get-caller-identity
