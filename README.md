@@ -1,142 +1,227 @@
-
-<p align="center">
-  <img src="assets/readme-banner.png" width="100%" alt="AWS Data Engineering CI/CD Automation">
+ <p align="center">
+  <img src="assets/readme-banner.png" width="100%" alt="CI/CD Pipeline with GitHub Actions and AWS">
 </p>
 
-<h1 align="center">AWS Data Engineering CI/CD Automation</h1>
+<h1 align="center">CI/CD Pipeline with GitHub Actions and AWS</h1>
 
 <p align="center">
-  Automating Data Pipelines with GitHub Actions and AWS
+  Automating Python ETL Testing, Execution and Deployment
 </p>
-# AWS Data Engineering CI/CD Automation
 
-### Automating Data Pipelines with GitHub Actions and AWS
-
-A hands-on Data Engineering and DevOps project demonstrating how **GitHub Actions** can automate the development, testing, deployment and execution of data pipelines on AWS.
-
-The project focuses on building production-style CI/CD workflows for data engineering workloads using Python, GitHub Actions and AWS services.
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.15-blue?logo=python" alt="Python">
+  <img src="https://img.shields.io/badge/GitHub%20Actions-CI%2FCD-2088FF?logo=githubactions" alt="GitHub Actions">
+  <img src="https://img.shields.io/badge/AWS-S3%20%7C%20IAM%20%7C%20OIDC-orange?logo=amazonaws" alt="AWS">
+  <img src="https://img.shields.io/badge/Pytest-20%20Tests-success?logo=pytest" alt="Pytest">
+</p>
 
 ---
 
 ## Project Overview
 
-Modern data engineering teams need reliable automation to validate code, test data pipelines, deploy ETL scripts and execute data processing workflows.
+A hands-on CI/CD implementation demonstrating how **GitHub Actions** can automate the testing, execution and deployment of a Python-based ETL pipeline to AWS.
 
-This project demonstrates an automated CI/CD framework for an e-commerce data processing pipeline.
+The primary focus is on implementing CI/CD practices using GitHub Actions, with Python ETL serving as the application being automated.
 
-The pipeline processes customer order data, performs data quality checks, transforms datasets and prepares analytics-ready outputs.
-
-GitHub Actions acts as the central orchestration platform, automating the complete development and deployment lifecycle.
+The project integrates GitHub Actions with AWS using OpenID Connect (OIDC) for secure authentication and Amazon S3 for storing processed data outputs.
 
 ## Business Use Case
 
-An e-commerce company receives order data containing customer information, products, quantities, prices and order statuses.
+An e-commerce application receives customer order data containing order IDs, customer information, quantities, prices and order statuses.
 
-The objective is to build an automated data pipeline that:
+The objective is to build an automated data processing pipeline that:
 
-- Ingests raw order data from CSV files.
-- Validates incoming datasets.
-- Identifies duplicate and invalid records.
-- Performs data transformations.
-- Generates analytics-ready Parquet datasets.
-- Validates processed data using SQL.
-- Stores raw and processed datasets in AWS S3.
+- Extracts raw order data from CSV files.
+- Validates records and identifies invalid or duplicate data.
+- Separates valid and rejected records.
+- Transforms valid records and calculates order amounts.
+- Generates analytics-ready Parquet output.
+- Produces an execution summary in JSON format.
+- Deploys processed outputs to Amazon S3.
 
-The complete pipeline will be automated using GitHub Actions and AWS services.
+The complete execution and deployment process is automated through GitHub Actions.
 
 ## Architecture
 
 ```text
-             Developer
-                 |
-                 | Git Push / Pull Request
-                 v
-          GitHub Repository
-                 |
-                 v
-          GitHub Actions
-                 |
-          +------+------+
-          |             |
-          v             v
-      Code Quality   Automated Tests
-          |             |
-          +------+------+
-                 |
-                 v
-          Data Validation
-                 |
-                 v
-          AWS Authentication
-              (OIDC)
-                 |
-                 v
-             Amazon S3
-             Raw Data
-                 |
-                 v
-             AWS Glue
-             ETL Jobs
-                 |
-                 v
-             Amazon S3
-          Processed Data
-                 |
-                 v
-             Amazon Athena
-          SQL Data Validation
-                 |
-                 v
-          Execution Reports
+                 Developer
+                     |
+                     |
+              Git Push / PR
+                     |
+                     v
+              GitHub Repository
+                     |
+                     v
+              GitHub Actions
+                     |
+              +------+------+
+              |             |
+              v             |
+         CI - Test Job      |
+              |             |
+         Install Python     |
+         Dependencies       |
+              |             |
+         Run Pytest         |
+         Coverage Report    |
+              |             |
+              v             |
+         Tests Successful?  |
+              |             |
+              +-------------+
+                     |
+                     v
+              CD - Deploy Job
+              (Push to main only)
+                     |
+                     v
+              Execute Python ETL
+                     |
+              +------+------+
+              |             |
+              v             v
+          orders.parquet  pipeline_summary.json
+              |             |
+              +------+------+
+                     |
+                     v
+              AWS OIDC Authentication
+                     |
+                     v
+                 AWS IAM Role
+                     |
+                     v
+                 Amazon S3
+                 processed/
 ```
 
-*Architecture represents the planned end-to-end implementation. Components will be added incrementally.*
+## CI/CD Implementation
+
+### 1. Continuous Integration (CI)
+
+Implemented using GitHub Actions.
+
+- Automatically triggers on pushes to the `main` branch.
+- Executes on Pull Requests targeting `main`.
+- Uses GitHub-hosted Ubuntu runners.
+- Sets up Python 3.15.
+- Installs project dependencies.
+- Executes unit and integration tests using Pytest.
+- Generates test coverage reports.
+- Acts as a quality gate before deployment.
+
+### 2. Continuous Deployment (CD)
+
+Implemented as a separate job within the same GitHub Actions workflow.
+
+- Runs only after the CI test job succeeds.
+- Deploys only when code is pushed to the `main` branch.
+- Checks out the repository.
+- Sets up the Python environment.
+- Installs dependencies.
+- Executes the Python ETL pipeline.
+- Generates processed Parquet and JSON outputs.
+- Authenticates with AWS using OIDC.
+- Uploads the generated outputs to Amazon S3.
+
+### 3. Secure AWS Authentication using OIDC
+
+Integrated GitHub Actions with AWS IAM using OpenID Connect.
+
+- Configured GitHub as an OIDC identity provider in AWS.
+- Created an IAM role for GitHub Actions.
+- Configured a trust policy restricted to the project repository and `main` branch.
+- Granted the role the required S3 upload permissions.
+- Used `aws-actions/configure-aws-credentials` to assume the IAM role.
+- Verified the AWS identity using AWS STS.
+
+No long-term AWS access keys are stored in GitHub repository secrets.
+
+### 4. Amazon S3 Deployment
+
+The deployment job uploads two processed output files to Amazon S3.
+
+| File | Description |
+|---|---|
+| `orders.parquet` | Transformed order dataset |
+| `pipeline_summary.json` | ETL execution summary |
+
+S3 destination:
+
+```text
+s3://<your-s3-bucket>/processed/
+```
+
+AWS Region: `ap-south-1` (Mumbai)
+
+## ETL Pipeline
+
+The Python ETL pipeline consists of the following stages:
+
+| Stage | Implementation |
+|---|---|
+| Extraction | Reads order data from CSV |
+| Validation | Checks required fields, duplicates and invalid values |
+| Rejection Handling | Separates rejected records with rejection reasons |
+| Transformation | Converts dates and calculates order amounts |
+| Revenue Calculation | Calculates recognized revenue for completed orders |
+| Output Generation | Saves processed records in Parquet format |
+| Reporting | Generates a JSON execution summary |
+
+### Sample Pipeline Results
+
+The current sample dataset produces the following results:
+
+| Metric | Result |
+|---|---:|
+| Input Records | 8 |
+| Valid Records | 8 |
+| Rejected Records | 0 |
+| Completed Orders | 6 |
+| Total Order Amount | ₹93,500 |
+| Recognized Revenue | ₹88,000 |
+
+## Automated Testing
+
+The project includes unit and integration tests using Pytest.
+
+| Test Area | Test Cases |
+|---|---:|
+| Extraction | 4 |
+| Validation | 10 |
+| Transformation | 5 |
+| Integration Pipeline | 1 |
+| **Total** | **20** |
+
+Latest local test execution:
+
+```text
+20 passed
+95% overall code coverage
+```
+
+Test execution command:
+
+```bash
+python -m pytest -v --cov=src --cov-report=term-missing
+```
 
 ## Technology Stack
 
 | Category | Technologies |
 |---|---|
-| Programming | Python |
+| Programming | Python 3.15 |
 | Data Processing | Pandas, NumPy |
-| Data Formats | CSV, Parquet |
+| Data Formats | CSV, Parquet, JSON |
 | Data Validation | Pandera |
 | Testing | Pytest, Pytest-Cov |
 | CI/CD | GitHub Actions |
-| Cloud | AWS |
-| Storage | Amazon S3 |
-| ETL | AWS Glue |
-| Query Engine | Amazon Athena |
-| Security | AWS IAM, GitHub OIDC |
-| Infrastructure | AWS CloudFormation |
+| Cloud Platform | AWS |
+| Cloud Storage | Amazon S3 |
+| Authentication | AWS IAM, GitHub OIDC |
+| AWS CLI | AWS CLI |
 | Version Control | Git, GitHub |
-| Scripting | Bash, AWS CLI |
-
-## GitHub Actions – Key Learning Objectives
-
-A major objective of this project is to explore GitHub Actions beyond basic workflow execution.
-
-The following capabilities will be implemented:
-
-| GitHub Actions Concept | Practical Implementation |
-|---|---|
-| Workflow Triggers | Push, Pull Request, Manual |
-| Events | Event-based automation |
-| Runners | GitHub-hosted runners |
-| Jobs and Steps | Workflow execution |
-| Job Dependencies | needs |
-| Conditional Execution | if expressions |
-| Environment Variables | Workflow configuration |
-| Secrets | Secure credentials |
-| OIDC Authentication | Secure AWS access |
-| Matrix Strategy | Multi-version testing |
-| Caching | Python dependency caching |
-| Artifacts | Test reports and pipeline outputs |
-| Scheduled Workflows | Periodic pipeline execution |
-| Reusable Workflows | Shared CI/CD logic |
-| Composite Actions | Reusable automation steps |
-| Environments | Development, QA and Production |
-| Deployment Approvals | Controlled production releases |
-| Concurrency | Prevent conflicting executions |
 
 ## Project Structure
 
@@ -145,157 +230,112 @@ CICD-GitHub-Actions-AWS/
 │
 ├── .github/
 │   └── workflows/
-│       ├── ci.yml
-│       ├── data-validation.yml
-│       ├── aws-deployment.yml
-│       ├── etl-execution.yml
-│       └── scheduled-pipeline.yml
+│       └── cicd.yml
+│
+├── assets/
+│   └── readme-banner.png
 │
 ├── data/
 │   ├── raw/
+│   │   └── orders.csv
+│   │
 │   └── processed/
+│       ├── orders.parquet
+│       └── pipeline_summary.json
 │
 ├── src/
 │   ├── ingestion/
+│   │   └── extract.py
+│   │
 │   ├── transformation/
+│   │   ├── __init__.py
+│   │   └── transform.py
+│   │
 │   ├── validation/
-│   └── reporting/
-│
-├── aws/
-│   ├── glue/
-│   ├── athena/
-│   └── cloudformation/
+│   │   ├── __init__.py
+│   │   └── validate.py
+│   │
+│   ├── reporting/
+│   │   └── save_output.py
+│   │
+│   └── pipeline.py
 │
 ├── tests/
 │   ├── unit/
-│   ├── integration/
-│   └── data_quality/
-│
-├── sql/
-├── scripts/
-├── config/
-├── reports/
+│   │   ├── test_extraction.py
+│   │   ├── test_validation.py
+│   │   └── test_transformation.py
+│   │
+│   └── integration/
+│       └── test_pipeline.py
 │
 ├── requirements.txt
 ├── .gitignore
 └── README.md
 ```
 
-## Implementation Roadmap
+## GitHub Actions Workflow
 
-### Phase 1 – Project Setup and Python Environment
-- Repository initialization.
-- Python virtual environment.
-- Dependency management.
-- Project directory structure.
+Workflow file:
 
-### Phase 2 – Data Engineering Pipeline
-- CSV data ingestion.
-- Data schema validation.
-- Duplicate and null detection.
-- Data transformation.
-- Parquet generation.
-- Rejected-record handling.
-
-### Phase 3 – Automated Testing
-- Python unit testing.
-- Integration testing.
-- Data quality testing.
-- Test coverage reporting.
-
-### Phase 4 – GitHub Actions CI
-- Workflow configuration.
-- Push and Pull Request triggers.
-- Automated Python testing.
-- Data validation workflows.
-- Dependency caching.
-- Workflow artifacts and reports.
-
-### Phase 5 – AWS Integration
-- AWS IAM configuration.
-- GitHub Actions OIDC authentication.
-- S3 data storage.
-- AWS Glue ETL jobs.
-- Athena SQL validation.
-- CloudWatch execution monitoring.
-
-### Phase 6 – Continuous Deployment
-- Automated ETL deployment.
-- AWS infrastructure deployment.
-- Environment-based releases.
-- Manual production approvals.
-- Reusable workflows and composite actions.
-
-### Phase 7 – Advanced Automation
-- Scheduled pipeline execution.
-- Incremental data processing.
-- Failure handling and recovery.
-- Execution reporting.
-- Production-style CI/CD implementation.
-
-## Local Setup
-
-### Prerequisites
-
-- Python 3.15.1 (local development environment)
-- Git
-- GitHub account
-
-AWS CLI and an AWS account will be required for the cloud integration phases.
-
-### Clone Repository
-
-```bash
-git clone https://github.com/wadhwarochak/CICD-GitHub-Actions-AWS.git
-
-cd CICD-GitHub-Actions-AWS
+```text
+.github/workflows/cicd.yml
 ```
 
-### Create Virtual Environment
+The workflow contains two independent jobs:
 
-```bash
-python -m venv venv
-
-source venv/Scripts/activate
-```
-
-### Install Dependencies
-
-```bash
-python -m pip install --upgrade pip
-
-pip install -r requirements.txt
-```
-
-## Current Implementation Status
-
-| Component | Status |
+| Job | Responsibility |
 |---|---|
-| Repository Setup | Completed |
-| Python Environment | Completed |
-| Dependency Configuration | Completed |
-| Sample E-commerce Dataset | Completed |
-| CSV Extraction Module | Completed |
-| Data Validation | Planned |
-| Data Transformation | Planned |
-| Automated Testing | Planned |
-| GitHub Actions CI | Planned |
-| AWS Integration | Planned |
-| Continuous Deployment | Planned |
+| `test` | Install dependencies and execute automated tests |
+| `deploy` | Execute ETL and deploy outputs to AWS S3 |
 
-## Project Goals
+Job dependency:
 
-By completing this project, the objective is to gain practical experience in:
+```yaml
+needs: test
+```
 
-- Designing CI/CD pipelines using GitHub Actions.
-- Automating data engineering workflows.
-- Implementing automated data quality checks.
+Deployment condition:
+
+```yaml
+if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+```
+
+This ensures that deployment takes place only after successful testing and only for pushes to the `main` branch.
+
+## Verification and Results
+
+The complete CI/CD workflow has been successfully executed and verified.
+
+- GitHub Actions CI job completed successfully.
+- GitHub Actions CD job completed successfully.
+- Python ETL pipeline executed successfully.
+- AWS OIDC authentication succeeded.
+- AWS STS identity verification succeeded.
+- Both processed output files were uploaded to Amazon S3.
+- S3 Console verified the presence of both objects in the `processed/` folder.
+
+## Key Learning Outcomes
+
+Through this project, I gained practical experience in:
+
+- Designing CI/CD workflows using GitHub Actions.
+- Configuring workflow triggers, jobs, steps and dependencies.
+- Implementing conditional deployment.
+- Automating Python testing and code coverage.
 - Integrating GitHub Actions with AWS.
-- Deploying and executing cloud-based ETL pipelines.
-- Applying DevOps practices to data engineering workloads.
+- Implementing secure cloud authentication using OIDC.
+- Configuring IAM trust policies and least-privilege permissions.
+- Automating ETL execution and S3 deployment.
+- Applying CI/CD and DevOps practices to data engineering workloads.
 
 ---
 
-**Repository:** [CICD-GitHub-Actions-AWS](https://github.com/wadhwarochak/CICD-GitHub-Actions-AWS)
+<p align="center">
+  <b>Repository:</b>
+  <a href="https://github.com/wadhwarochak/CICD-GitHub-Actions-AWS">CICD-GitHub-Actions-AWS</a>
+</p>
 
-**Focus:** GitHub Actions | CI/CD | AWS | Data Engineering | Python Automation
+<p align="center">
+  <b>Focus:</b> GitHub Actions | CI/CD | AWS | OIDC | Python ETL | Amazon S3
+</p>
