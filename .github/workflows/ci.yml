@@ -62,6 +62,7 @@ jobs:
           role-to-assume: arn:aws:iam::077489419925:role/GitHubActions-ETL-CICD-Role
           aws-region: ap-south-1
 
+          
       - name: Verify AWS identity
         if: github.event_name == 'push'
         run: aws sts get-caller-identity
