@@ -7,3 +7,8 @@ def test_get_status():
 
 def test_get_status_is_not_empty():
     assert get_status()
+
+
+
+def test_get_status_expected_failure():
+    assert get_status() == "CI pipeline is working"
