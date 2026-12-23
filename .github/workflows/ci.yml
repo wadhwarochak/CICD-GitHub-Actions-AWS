@@ -34,3 +34,16 @@ jobs:
       - name: Run automated tests
         run: |
           python -m pytest -v
+
+
+      - name: Build application package
+        run: |
+          python scripts/build.py
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: application-package
+          path: dist/application.zip
+          if-no-files-found: error
+          retention-days: 7
