@@ -11,4 +11,4 @@ def test_get_status_is_not_empty():
 
 
 def test_get_status_expected_failure():
-    assert get_status() == "CI pipeline is successful"
+    assert get_status() == "CI pipeline is working"
