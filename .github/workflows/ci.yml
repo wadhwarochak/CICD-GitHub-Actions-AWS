@@ -1,5 +1,5 @@
 
-name: Continuous Integration
+name: Continuous Integration and Deployment
 
 on:
   push:
@@ -10,12 +10,33 @@ on:
     branches:
       - main
 
+  workflow_dispatch:
+    inputs:
+      target_environment:
+        description: "Environment to deploy"
+        required: true
+        type: choice
+        options:
+          - staging
+          - prod
+
+      source_run_id:
+        description: "GitHub Actions run ID of the successful build"
+        required: true
+        type: string
+
+      source_commit_sha:
+        description: "40-character commit SHA of the successful build"
+        required: true
+        type: string
+
 permissions:
   contents: read
 
 jobs:
   build-and-test:
     name: Build and Test
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
 
     steps:
@@ -48,11 +69,12 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  deploy-to-s3:
-    name: Deploy to AWS S3
+  deploy-to-dev:
+    name: Deploy to Dev
     needs: build-and-test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    environment: dev
 
     permissions:
       id-token: write
@@ -65,22 +87,157 @@ jobs:
           name: application-package
           path: dist/
 
+
+
+      - name: Inspect GitHub OIDC claims
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          import json
+          import base64
+          import urllib.request
+          import urllib.parse
+
+          url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
+          request_url = url + "&" + urllib.parse.urlencode({
+              "audience": "sts.amazonaws.com"
+          })
+
+          request = urllib.request.Request(
+              request_url,
+              headers={
+                  "Authorization": "Bearer " +
+                  os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]
+              }
+          )
+
+          with urllib.request.urlopen(request) as response:
+              token = json.loads(response.read())["value"]
+
+          payload = token.split(".")[1]
+          payload += "=" * (-len(payload) % 4)
+
+          claims = json.loads(base64.urlsafe_b64decode(payload))
+
+          for key in ["iss", "aud", "sub", "repository", "ref", "event_name"]:
+              print(f"{key}: {claims.get(key)}")
+          PY
+
+
       - name: Configure AWS credentials using OIDC
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: arn:aws:iam::077489419925:role/GitHubActions-CICD-S3-Deploy-Role
           aws-region: ap-south-1
-          role-session-name: GitHubActions-CICD-Session
+          role-session-name: GitHubActions-Dev-Session
 
-      - name: Verify AWS identity
-        run: aws sts get-caller-identity
-
-      - name: Deploy application package to S3
+      - name: Deploy to Dev S3 prefix
+        env:
+          S3_BUCKET: ${{ vars.S3_BUCKET }}
+          S3_PREFIX: ${{ vars.S3_PREFIX }}
         run: |
           aws s3 cp dist/application.zip \
-            s3://github-cicd-actions-aws-wadhwarochak/releases/${{ github.sha }}/application.zip
+            "s3://${S3_BUCKET}/${S3_PREFIX}/${GITHUB_SHA}/application.zip"
 
-      - name: Verify S3 deployment
+      - name: Verify Dev deployment
+        env:
+          S3_BUCKET: ${{ vars.S3_BUCKET }}
+          S3_PREFIX: ${{ vars.S3_PREFIX }}
         run: |
           aws s3 ls \
-            s3://github-cicd-actions-aws-wadhwarochak/releases/${{ github.sha }}/application.zip
+            "s3://${S3_BUCKET}/${S3_PREFIX}/${GITHUB_SHA}/application.zip"
+
+  promote-release:
+    name: Promote Release
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    environment: ${{ inputs.target_environment }}
+
+    permissions:
+      id-token: write
+      contents: read
+      actions: read
+
+    steps:
+      - name: Validate release inputs
+        env:
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          SOURCE_COMMIT_SHA: ${{ inputs.source_commit_sha }}
+        run: |
+          if ! [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "Invalid source run ID"
+            exit 1
+          fi
+
+          if ! [[ "$SOURCE_COMMIT_SHA" =~ ^[0-9a-fA-F]{40}$ ]]; then
+            echo "Invalid source commit SHA"
+            exit 1
+          fi
+
+      - name: Verify source build run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          SOURCE_COMMIT_SHA: ${{ inputs.source_commit_sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          RUN_DATA=$(gh api \
+            "repos/${REPOSITORY}/actions/runs/${SOURCE_RUN_ID}")
+
+          RUN_STATUS=$(echo "$RUN_DATA" | jq -r '.status')
+          RUN_CONCLUSION=$(echo "$RUN_DATA" | jq -r '.conclusion')
+          RUN_BRANCH=$(echo "$RUN_DATA" | jq -r '.head_branch')
+          RUN_SHA=$(echo "$RUN_DATA" | jq -r '.head_sha')
+
+          if [[ "$RUN_STATUS" != "completed" || "$RUN_CONCLUSION" != "success" ]]; then
+            echo "Source build has not completed successfully"
+            exit 1
+          fi
+
+          if [[ "$RUN_BRANCH" != "main" ]]; then
+            echo "Source build must originate from main"
+            exit 1
+          fi
+
+          if [[ "$RUN_SHA" != "$SOURCE_COMMIT_SHA" ]]; then
+            echo "Source commit SHA does not match the build run"
+            exit 1
+          fi
+
+          echo "Source build successfully validated"
+
+      - name: Download existing build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: application-package
+          path: dist/
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id }}
+
+      - name: Configure AWS credentials using OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::077489419925:role/GitHubActions-CICD-S3-Deploy-Role
+          aws-region: ap-south-1
+          role-session-name: GitHubActions-Promotion-Session
+
+      - name: Deploy selected release to S3
+        env:
+          S3_BUCKET: ${{ vars.S3_BUCKET }}
+          S3_PREFIX: ${{ vars.S3_PREFIX }}
+          SOURCE_COMMIT_SHA: ${{ inputs.source_commit_sha }}
+        run: |
+          aws s3 cp dist/application.zip \
+            "s3://${S3_BUCKET}/${S3_PREFIX}/${SOURCE_COMMIT_SHA}/application.zip"
+
+      - name: Verify promoted release
+        env:
+          S3_BUCKET: ${{ vars.S3_BUCKET }}
+          S3_PREFIX: ${{ vars.S3_PREFIX }}
+          SOURCE_COMMIT_SHA: ${{ inputs.source_commit_sha }}
+        run: |
+          aws s3 ls \
+            "s3://${S3_BUCKET}/${S3_PREFIX}/${SOURCE_COMMIT_SHA}/application.zip"
