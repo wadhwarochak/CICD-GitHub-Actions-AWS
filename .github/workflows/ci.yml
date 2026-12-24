@@ -58,8 +58,6 @@ jobs:
       contents: read
 
     steps:
-
-
       - name: Inspect GitHub OIDC claims
         shell: bash
         run: |
@@ -94,7 +92,7 @@ jobs:
           for key in ["iss", "aud", "sub", "repository", "ref", "event_name"]:
               print(f"{key}: {claims.get(key)}")
           PY
-          
+
       - name: Configure AWS credentials using OIDC
         uses: aws-actions/configure-aws-credentials@v4
         with:
